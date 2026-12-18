@@ -12,6 +12,7 @@ import {
 	MenuItemConstructorOptions,
 	systemPreferences,
 	nativeTheme,
+	powerMonitor,
 } from 'electron';
 import {ipcMain as ipc} from 'electron-better-ipc';
 import {autoUpdater} from 'electron-updater';
@@ -373,6 +374,25 @@ function createMainWindow(): BrowserWindow {
 	// Workaround for https://github.com/electron/electron/issues/5256
 	electronLocalshortcut.register(mainWindow, 'CommandOrControl+=', () => {
 		sendAction('zoom-in');
+	});
+
+	// Reload the Messenger page when the computer wakes up from sleep.
+	// Messenger's connection often goes stale across a suspend: the app keeps
+	// rendering the old conversation list and sending fails until it is
+	// relaunched. Reloading once the network is reachable again is the
+	// workaround agreed on in https://github.com/sindresorhus/caprine/issues/103
+	powerMonitor.on('resume', async () => {
+		if (mainWindow.isDestroyed()) {
+			return;
+		}
+
+		// Wait for the network first, otherwise the reload can land on a blank
+		// page while the machine is still reconnecting.
+		await ensureOnline();
+
+		if (!mainWindow.isDestroyed()) {
+			mainWindow.webContents.reload();
+		}
 	});
 
 	// Start in menu bar mode if enabled, otherwise start normally
